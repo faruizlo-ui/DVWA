@@ -1,56 +1,55 @@
 <?php
 
-if( isset( $_REQUEST[ 'Submit' ] ) ) {
-	// Get input
-	$id = $_REQUEST[ 'id' ];
+if (isset($_REQUEST['Submit'])) {
+    $id = $_REQUEST['id'];
 
-	switch ($_DVWA['SQLI_DB']) {
-		case MYSQL:
-			// Check database
-			$query  = "SELECT first_name, last_name FROM users WHERE user_id = '$id';";
-			$result = mysqli_query($GLOBALS["___mysqli_ston"],  $query ) or die( '<pre>' . ((is_object($GLOBALS["___mysqli_ston"])) ? mysqli_error($GLOBALS["___mysqli_ston"]) : (($___mysqli_res = mysqli_connect_error()) ? $___mysqli_res : false)) . '</pre>' );
+    if (!is_string($id) || !ctype_digit($id)) {
+        $html .= '<pre>ID no valido</pre>';
+        return;
+    }
 
-			// Get results
-			while( $row = mysqli_fetch_assoc( $result ) ) {
-				// Get values
-				$first = $row["first_name"];
-				$last  = $row["last_name"];
+    switch ($_DVWA['SQLI_DB']) {
+        case MYSQL:
+            $stmt = mysqli_prepare(
+                $GLOBALS["___mysqli_ston"],
+                "SELECT first_name, last_name FROM users WHERE user_id = ?"
+            );
 
-				// Feedback for end user
-				$html .= "<pre>ID: {$id}<br />First name: {$first}<br />Surname: {$last}</pre>";
-			}
+            mysqli_stmt_bind_param($stmt, "s", $id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_bind_result($stmt, $first, $last);
 
-			mysqli_close($GLOBALS["___mysqli_ston"]);
-			break;
-		case SQLITE:
-			global $sqlite_db_connection;
+            while (mysqli_stmt_fetch($stmt)) {
+                $html .= "<pre>ID: " . htmlspecialchars($id) .
+                    "<br />First name: " . htmlspecialchars($first) .
+                    "<br />Surname: " . htmlspecialchars($last) .
+                    "</pre>";
+            }
 
-			#$sqlite_db_connection = new SQLite3($_DVWA['SQLITE_DB']);
-			#$sqlite_db_connection->enableExceptions(true);
+            mysqli_stmt_close($stmt);
+            mysqli_close($GLOBALS["___mysqli_ston"]);
+            break;
 
-			$query  = "SELECT first_name, last_name FROM users WHERE user_id = '$id';";
-			#print $query;
-			try {
-				$results = $sqlite_db_connection->query($query);
-			} catch (Exception $e) {
-				echo 'Caught exception: ' . $e->getMessage();
-				exit();
-			}
+        case SQLITE:
+            global $sqlite_db_connection;
 
-			if ($results) {
-				while ($row = $results->fetchArray()) {
-					// Get values
-					$first = $row["first_name"];
-					$last  = $row["last_name"];
+            $stmt = $sqlite_db_connection->prepare(
+                "SELECT first_name, last_name FROM users WHERE user_id = :id"
+            );
 
-					// Feedback for end user
-					$html .= "<pre>ID: {$id}<br />First name: {$first}<br />Surname: {$last}</pre>";
-				}
-			} else {
-				echo "Error in fetch ".$sqlite_db->lastErrorMsg();
-			}
-			break;
-	} 
+            $stmt->bindValue(':id', $id, SQLITE3_TEXT);
+            $results = $stmt->execute();
+
+            while ($row = $results->fetchArray(SQLITE3_ASSOC)) {
+                $html .= "<pre>ID: " . htmlspecialchars($id) .
+                    "<br />First name: " . htmlspecialchars($row['first_name']) .
+                    "<br />Surname: " . htmlspecialchars($row['last_name']) .
+                    "</pre>";
+            }
+
+            $results->finalize();
+            $stmt->close();
+            break;
+    }
 }
-
 ?>
